@@ -213,6 +213,12 @@ jobs:
           export CI=1
           export DOTFILES_TEST=1
           echo "🚀 Running dotfiles installation..."
+          # Start like a brand-new Mac: Homebrew NOT on PATH. The runner
+          # preinstalls it, which hid a bug where install.sh couldn't find
+          # stow/tmux after macos.sh set up brew in its own process.
+          PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -E '^/(opt/homebrew|usr/local)/s?bin$' | paste -sd: -)
+          export PATH
+          echo "brew on PATH: $(command -v brew || echo no)"
           echo "y" | ./install.sh
         continue-on-error: false
 

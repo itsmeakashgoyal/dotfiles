@@ -98,6 +98,47 @@ _ensure_python3() {
     log::success "Python installed: $("$py" --version 2>&1) ($py)"
 }
 
+# Package managers installed during this run (Homebrew, Nix) put their tools on
+# PATH only inside their own setup script's process. Load them into this one,
+# or a fresh machine can't find stow, tmux, ya, python@3.14 … for the rest of
+# the install.
+_load_package_paths() {
+    local brew
+    for brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
+        if [[ -x "$brew" ]]; then
+            eval "$("$brew" shellenv)"
+            break
+        fi
+    done
+    local nix_profile
+    for nix_profile in "/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh" \
+                       "$HOME/.nix-profile/etc/profile.d/nix.sh"; do
+        # shellcheck source=/dev/null
+        [[ -r "$nix_profile" ]] && { set +u; . "$nix_profile"; set -u; break; }
+    done
+    [[ -d "$HOME/.nix-profile/bin" ]] && export PATH="$HOME/.nix-profile/bin:$PATH"
+    export PATH="$HOME/.local/bin:$PATH"
+    hash -r
+}
+
+# stow links everything; if the package step didn't deliver it, install it now
+# instead of failing at the very end.
+_ensure_stow() {
+    command_exists stow && return 0
+    log::warning "stow not found after installing packages — installing it directly"
+    if os::is_mac && command_exists brew; then
+        run brew install stow
+    elif command_exists apt-get; then
+        run sudo apt-get install -y stow
+    elif command_exists nix; then
+        run nix profile install nixpkgs#stow
+    fi
+    [[ "$DRY_RUN" == "1" ]] && return 0
+    hash -r
+    command_exists stow || log::fatal "Could not install stow. Install it manually and re-run."
+    log::success "stow installed: $(command -v stow)"
+}
+
 _stow_packages() {
     log::info "Cleaning up old symlinks..."
     local old_links=("$HOME/.zshenv" "$HOME/.config/nvim" "$HOME/.config/tmux"
@@ -125,7 +166,7 @@ main() {
     ASSUME_YES=""
     for arg in "$@"; do
         case "$arg" in
-            -y | --yes) ASSUME_YES=1 ;;
+            -y | --yes) ASSUME_YES=1; export ASSUME_YES ;;
             -n | --dry-run) DRY_RUN=1 ;;
             -h | --help)
                 cat <<'EOF'
@@ -190,6 +231,7 @@ EOF
         run bash "${DOTFILES_DIR}/scripts/setup/nix.sh"
     fi
     log::success "[STEP 4/8] Packages installed"
+    _load_package_paths
 
     # Python >= 3.14 (required by dutils scripts)
     log::info "[STEP 5/8] Ensuring Python >= 3.14..."
@@ -229,6 +271,7 @@ EOF
 
     # Symlinks
     log::info "[STEP 8/8] Stowing dotfile packages..."
+    _ensure_stow
     _stow_packages
 
     # tmux plugins (TPM): needs ~/.config/tmux linked, so it runs after stowing.

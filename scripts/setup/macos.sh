@@ -36,13 +36,29 @@ readonly BREWFILE="${BREW_DIR}/Brewfile"
 # os::is_mac is true (Linux goes through scripts/setup/nix.sh instead, which
 # uses Nix/Home Manager — linuxbrew is not used anywhere in this repo).
 # ------------------------------------------------------------------------------
+# Put an installed Homebrew on PATH (a fresh shell doesn't have it yet).
+load_brew_env() {
+    local brew
+    for brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x "$brew" ]]; then
+            eval "$("$brew" shellenv)"
+            return 0
+        fi
+    done
+    return 1
+}
+
 install_homebrew() {
-    if command_exists brew; then
-        success "Homebrew is already installed"
+    if command_exists brew || load_brew_env; then
+        success "Homebrew is already installed ($(command -v brew))"
         return 0
     fi
 
     info "Installing Homebrew..."
+    # NONINTERACTIVE skips "Press RETURN" when run unattended (install.sh --yes, CI).
+    if [[ -n "${CI:-}" || "${ASSUME_YES:-}" == "1" ]]; then
+        export NONINTERACTIVE=1
+    fi
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
     # Configure Homebrew PATH (install script runs in a subshell and does not modify this shell's PATH)
