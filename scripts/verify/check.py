@@ -569,6 +569,12 @@ class FullVerification(SystemChecker):
             self.check_cmd("Tmux", "tmux", flag="-V")
             self.check_link("Config link", str(home / ".config" / "tmux"))
             self.check_condition("tmux.conf", (home / ".config" / "tmux" / "tmux.conf").is_file())
+            if platform_key == "macos" and Path("/Applications/Rex.app").exists():
+                r = subprocess.run(["defaults", "read", "com.superlogical.rex",
+                                    "Workspace.terminalFontName"], capture_output=True, text=True)
+                rex_ok = "JetBrainsMono" in r.stdout
+                self.check_condition("Rex settings (theme/font)", rex_ok,
+                                     detail="" if rex_ok else "reset (e.g. by a Rex update) — run: make rex")
             tpm_ok = (home / ".config" / "tmux" / "plugins" / "tpm").is_dir()
             self.check_condition("tmux plugins (TPM)", tpm_ok,
                                  detail="" if tpm_ok else "run: make tmux")

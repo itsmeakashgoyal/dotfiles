@@ -84,12 +84,23 @@ def update_nvim() -> bool:
     return _run(["nvim", "--headless", "+Lazy! sync", "+qa"])
 
 
+def update_rex() -> bool:
+    """Re-apply Rex's app settings: a Rex update can reset them (1.0 did)."""
+    script = REPO_ROOT / "scripts" / "setup" / "rex.sh"
+    if platform.system() != "Darwin" or not Path("/Applications/Rex.app").exists():
+        _info("Rex not installed, skipping.")
+        return True
+    print("Re-applying Rex settings (theme, font, keys)...")
+    return _run(["bash", str(script)])
+
+
 COMPONENTS: dict[str, tuple] = {
     "brew":  (update_brew,  "Homebrew: update, upgrade formulae + casks, cleanup (macOS)"),
     "nix":   (update_nix,   "Nix: update flake inputs, home-manager switch (Linux)"),
     "mise":  (update_mise,  "Upgrade mise-managed runtime versions (Python, Node, ...)"),
     "zinit": (update_zinit, "Update all zinit-managed zsh plugins"),
     "nvim":  (update_nvim,  "Sync Neovim plugins via lazy.nvim"),
+    "rex":   (update_rex,   "Rex: re-apply theme/font/settings (updates can reset them)"),
 }
 
 # ──────────────────────────────────────────────────────────────────────────────

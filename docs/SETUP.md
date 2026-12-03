@@ -168,7 +168,7 @@ export SOME_TOKEN=...
 | Command | What it does |
 | --- | --- |
 | `dutils sync` | `git pull --ff-only`, re-link (Stow / `windows.ps1`), then `dutils update` (`--no-update` to skip it) |
-| `dutils update [brew nix mise zinit nvim]` | Upgrade Homebrew, Nix, mise runtimes, zsh plugins, Neovim plugins |
+| `dutils update [brew nix mise zinit nvim rex]` | Upgrade Homebrew, Nix, mise runtimes, zsh plugins, Neovim plugins; re-apply Rex settings |
 | `make update` | Re-stow all packages (picks up new/renamed files) |
 | `make nix-update` | Linux: update Nix flake inputs + Home Manager switch |
 | `scoop update --all` | Windows: upgrade Scoop packages |
@@ -221,6 +221,7 @@ Neither touches the repo, `~/.ssh`, git config content or shell history.
 | Git ignores the dotfiles config | Remove `~/.gitconfig` (it overrides `~/.config/git/config`) |
 | Linux: a Nix tool isn't found | `exec zsh`; still missing → `home-manager generations` / `make nix-switch` |
 | tmux plugins missing (no resurrect/continuum, `⌃h/j/k/l` not crossing into nvim) | `make tmux` (installs TPM + plugins; `update=1` also updates them) |
+| Rex looks different after a Rex update (light theme, other font) | Updates can reset Rex's app settings: `make rex` (also run by `dutils update`; `dutils check` flags it) |
 | Broken zsh completions | `rm -f ~/.config/zsh/.zcompdump* && exec zsh` |
 | Windows: wall of parser errors running `windows.ps1` | Use `pwsh` (PowerShell 7), not `powershell` |
 | Windows: plain `PS C:\>` prompt, profile not loading | Compare `$PROFILE` with the linked path; `git pull`, re-run `windows.ps1 -Force`, open a new terminal |
