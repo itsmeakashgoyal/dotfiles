@@ -35,7 +35,13 @@ source "$CORE_FILE"
 set -euo pipefail
 
 readonly REX_APP="/Applications/Rex.app"
-readonly REX_BIN="${HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+REX_BIN="${HOME}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+# Before Rex's first launch the server isn't unpacked yet: use the app's copy.
+[[ -x "$REX_BIN" ]] || REX_BIN="/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
+readonly REX_BIN
+readonly AGENT_LABEL="com.dotfiles.rex-settings"
+readonly AGENT_PLIST="${HOME}/Library/LaunchAgents/${AGENT_LABEL}.plist"
+readonly REX_PREFS="${HOME}/Library/Preferences/com.superlogical.rex.plist"
 readonly THEMES="${HOME}/.config/rex/themes"
 readonly FONT="JetBrainsMonoNL Nerd Font Mono"
 
@@ -57,6 +63,81 @@ imported_themes() {
 import json, plistlib, sys
 d = plistlib.loads(sys.stdin.buffer.read())
 for t in json.loads(d.get("Workspace.customThemes", "[]")): print(t.get("name", ""))' 2>/dev/null || true
+}
+
+# True when Rex still has our look: Gruvbox imported and selected, our font.
+# Rex updates have reset the app's preferences (1.0 did, twice).
+settings_ok() {
+    defaults export com.superlogical.rex - 2>/dev/null | /usr/bin/python3 -c '
+import json, plistlib, sys
+d = plistlib.loads(sys.stdin.buffer.read())
+themes = {t.get("id"): t.get("name") for t in json.loads(d.get("Workspace.customThemes", "[]"))}
+ok = ("JetBrainsMono" in d.get("Workspace.terminalFontName", "")
+      and themes.get(d.get("Workspace.darkThemeID")) == "Gruvbox Dark")
+sys.exit(0 if ok else 1)' 2>/dev/null
+}
+
+# Wait (up to $1 seconds) for the Rex app to connect to its server.
+wait_for_app() {
+    local i
+    for (( i = 0; i < ${1:-60}; i += 2 )); do
+        [[ -n "$(app_client)" ]] && return 0
+        sleep 2
+    done
+    return 1
+}
+
+# LaunchAgent: re-run `rex.sh --ensure` whenever Rex's preferences or the app
+# itself change (an update), and at login. --ensure is a no-op (one `defaults`
+# read) while the settings are intact.
+install_agent() {
+    mkdir -p "${HOME}/Library/LaunchAgents" "${HOME}/Library/Logs"
+    cat > "$AGENT_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>${AGENT_LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>${DOTFILES_DIR}/scripts/setup/rex.sh</string>
+        <string>--ensure</string>
+    </array>
+    <key>WatchPaths</key>
+    <array>
+        <string>${REX_PREFS}</string>
+        <string>${REX_APP}/Contents/Info.plist</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>ThrottleInterval</key><integer>15</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+        <key>DOTFILES_DIR</key><string>${DOTFILES_DIR}</string>
+    </dict>
+    <key>StandardOutPath</key><string>${HOME}/Library/Logs/dotfiles-rex.log</string>
+    <key>StandardErrorPath</key><string>${HOME}/Library/Logs/dotfiles-rex.log</string>
+</dict>
+</plist>
+PLIST
+    launchctl bootout "gui/$(id -u)/${AGENT_LABEL}" >/dev/null 2>&1 || true
+    if launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST" 2>/dev/null; then
+        success "Rex settings watcher installed (re-applies them after Rex updates)"
+    else
+        warning "could not load ${AGENT_PLIST}; Rex settings won't be re-applied automatically"
+    fi
+}
+
+# --ensure (run by the LaunchAgent): quietly put the settings back if a Rex
+# update reset them. Does nothing while they're intact or Rex isn't open.
+ensure_mode() {
+    settings_ok && return 0
+    pgrep -xq Rex || return 0
+    wait_for_app 90 || return 0
+    echo "$(date '+%F %T') Rex settings were reset (Rex $(defaults read "${REX_APP}/Contents/Info.plist" CFBundleVersion 2>/dev/null)); re-applying"
+    apply_app_settings
+    if settings_ok; then echo "$(date '+%F %T') restored"; else echo "$(date '+%F %T') still not restored"; fi
 }
 
 # Terminal light/dark follows `dutils theme` (~/.config/dotfiles/theme), like iTerm2.
@@ -94,6 +175,8 @@ apply_app_settings() {
     # Codex): tab markers, Dock badge, macOS notifications while in background.
     local s=client.setting failed=0 kv
     for kv in \
+        "themes.dark.palette value=Gruvbox Dark" \
+        "themes.light.palette value=Gruvbox Light" \
         "interface.appearance.scheme value=$(theme_scheme)" \
         "interface.appearance.tint value=true" \
         "terminal.typography.font value=${FONT}" \
@@ -117,11 +200,15 @@ apply_app_settings() {
 }
 
 main() {
-    log_message "Rex setup started"
     if [[ ! -d "$REX_APP" || ! -x "$REX_BIN" ]]; then
-        info "Rex not installed — skipping (https://www.superlogical.com/rex)"
+        [[ "${1:-}" == "--ensure" ]] || info "Rex not installed — skipping (https://www.superlogical.com/rex)"
         return 0
     fi
+    if [[ "${1:-}" == "--ensure" ]]; then
+        ensure_mode
+        return 0
+    fi
+    log_message "Rex setup started"
 
     info "Checking Rex config (~/.config/rex/init.lua)..."
     if rex config check >/dev/null 2>&1; then
@@ -150,7 +237,15 @@ main() {
         defaults write com.superlogical.rex rex.client.remoteControl -bool true
     fi
 
+    # On a fresh install Rex may not be open yet: start it in the background.
+    if ! pgrep -xq Rex; then
+        info "Starting Rex in the background to apply its settings..."
+        env -u XDG_RUNTIME_DIR open -g -a Rex
+        wait_for_app 60 || true
+    fi
+
     apply_app_settings
+    install_agent
     log_message "Rex setup completed"
 }
 

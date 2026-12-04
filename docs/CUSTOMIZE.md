@@ -82,6 +82,8 @@ Rex looks like the iTerm2 profile: Gruvbox Dark/Light (following `dutils theme`)
 
 Long-command status (tab spinner → ✓/✗ + notification) comes from `zsh/.config/zsh/conf.d/18-rex.zsh`; set `export REX_STATUS_MIN_SECONDS=30` in `99-private.zsh` to change the 10 s threshold, or add programs to `_rex_interactive` to never show a spinner for them.
 
+Rex updates have reset these app settings, so `make rex` also installs a LaunchAgent (`com.dotfiles.rex-settings`) that watches Rex's preferences and app version and re-applies them (`scripts/setup/rex.sh --ensure`). It also keeps Gruvbox selected; to use another Rex theme, change it in `apply_app_settings` instead of the app.
+
 `make rex` needs **Settings → General → Remote Control** on (it turns it on itself when Rex is closed). Theme files: `rex/.config/rex/themes/`, imported once.
 
 ## Sublime Text

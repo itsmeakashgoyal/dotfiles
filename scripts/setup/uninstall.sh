@@ -259,6 +259,13 @@ remove_tool_data() {
     # iTerm2 (macOS): the shell-integration file + the prefs that point iTerm at
     # this repo's settings folder (both set by scripts/setup/iterm.sh).
     if os::is_mac; then
+        # Rex settings watcher (LaunchAgent installed by scripts/setup/rex.sh)
+        local rex_agent="$HOME/Library/LaunchAgents/com.dotfiles.rex-settings.plist"
+        if [[ -e "$rex_agent" ]]; then
+            log::substep "Removing the Rex settings watcher (LaunchAgent)"
+            run launchctl bootout "gui/$(id -u)/com.dotfiles.rex-settings" 2>/dev/null || true
+            run rm -f "$rex_agent"
+        fi
         [[ -e "$HOME/.iterm2_shell_integration.zsh" ]] && {
             log::substep "Removing ~/.iterm2_shell_integration.zsh"
             run rm -f "$HOME/.iterm2_shell_integration.zsh"

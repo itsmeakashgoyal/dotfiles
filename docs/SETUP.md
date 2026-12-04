@@ -221,7 +221,7 @@ Neither touches the repo, `~/.ssh`, git config content or shell history.
 | Git ignores the dotfiles config | Remove `~/.gitconfig` (it overrides `~/.config/git/config`) |
 | Linux: a Nix tool isn't found | `exec zsh`; still missing → `home-manager generations` / `make nix-switch` |
 | tmux plugins missing (no resurrect/continuum, `⌃h/j/k/l` not crossing into nvim) | `make tmux` (installs TPM + plugins; `update=1` also updates them) |
-| Rex looks different after a Rex update (light theme, other font) | Updates can reset Rex's app settings: `make rex` (also run by `dutils update`; `dutils check` flags it) |
+| Rex looks different after a Rex update (light theme, other font) | Rex updates reset its app settings; a watcher (`make rex` installs it, log: `~/Library/Logs/dotfiles-rex.log`) re-applies them within seconds. If it didn't: `make rex` |
 | Broken zsh completions | `rm -f ~/.config/zsh/.zcompdump* && exec zsh` |
 | Windows: wall of parser errors running `windows.ps1` | Use `pwsh` (PowerShell 7), not `powershell` |
 | Windows: plain `PS C:\>` prompt, profile not loading | Compare `$PROFILE` with the linked path; `git pull`, re-run `windows.ps1 -Force`, open a new terminal |

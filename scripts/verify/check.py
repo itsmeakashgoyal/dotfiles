@@ -574,7 +574,7 @@ class FullVerification(SystemChecker):
                                     "Workspace.terminalFontName"], capture_output=True, text=True)
                 rex_ok = "JetBrainsMono" in r.stdout
                 self.check_condition("Rex settings (theme/font)", rex_ok,
-                                     detail="" if rex_ok else "reset (e.g. by a Rex update) — run: make rex")
+                                     detail="" if rex_ok else "reset (e.g. by a Rex update) — run: make rex (installs the auto-restore watcher)")
             tpm_ok = (home / ".config" / "tmux" / "plugins" / "tpm").is_dir()
             self.check_condition("tmux plugins (TPM)", tpm_ok,
                                  detail="" if tpm_ok else "run: make tmux")
