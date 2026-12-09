@@ -57,6 +57,7 @@ The command line is in vi mode and every line starts in insert mode. The Powerle
 | `myip` / `path` / `c` / `q` | Public IP / `PATH`, one entry per line / clear / exit |
 | `man <cmd>` | Man page with Gruvbox colours (via bat) |
 | `caffeinate1h` | Keep the Mac awake for 1 hour |
+| `cf` / `cfs` | Keep the Mac awake until Ctrl+C / same, and keep the screen on |
 
 ## Python
 

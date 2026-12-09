@@ -129,6 +129,8 @@ case "$OS_TYPE" in   # Darwin|Linux, set by os-detect.sh (no uname fork)
 
         # Prevent system from sleeping (1 hour)
         alias caffeinate1h='caffeinate -u -t 3600'
+        alias cf='caffeinate -imsu'     # stay awake until Ctrl+C (screen may still turn off)
+        alias cfs='caffeinate -dimsu'   # same, and keep the screen on
         ;;
 
     Linux)
