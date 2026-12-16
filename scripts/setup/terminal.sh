@@ -8,7 +8,8 @@
 # ------------------------------------------------------------------------------
 # macOS Terminal.app: "Gruvbox Dark" / "Gruvbox Light" profiles that look like
 # Rex and iTerm2: same Gruvbox palette (scripts/dutils/theme.py),
-# JetBrainsMonoNL Nerd Font Mono 18, the same 10 x 27 pt character cells,
+# JetBrainsMonoNL Nerd Font Mono 16 (a touch smaller than Rex's 18) with
+# Rex's character-cell proportions,
 # blinking block cursor, Option as Meta, no bell. Gruvbox Dark becomes the
 # default and startup profile.
 #
@@ -36,9 +37,9 @@ source "$CORE_FILE"
 set -euo pipefail
 
 readonly FONT="JetBrainsMonoNLNFM-Regular"   # PostScript name of JetBrainsMonoNL Nerd Font Mono
-readonly FONT_SIZE=18
+readonly FONT_SIZE=16
 # Width/height multipliers giving the same 10 x 27 pt cells as Rex and iTerm2
-# at 18 pt. Measured: Terminal doesn't answer CSI 16 t, so the window was
+# at 18 pt (they scale with the font: ~8.9 x 24 pt at 16). Measured: Terminal doesn't answer CSI 16 t, so the window was
 # resized between 20 and 30 rows and CSI 14 t / 18 t compared (1.09 → 28 pt).
 readonly WIDTH_SPACING=0.9
 readonly HEIGHT_SPACING=1.05
@@ -130,7 +131,7 @@ prefs.setObjectForKey('Gruvbox Dark', 'Startup Window Settings');
 ud.setPersistentDomainForName(prefs, domain);
 'ok';
 JXA
-    success "Terminal.app: Gruvbox Dark (default) + Gruvbox Light, ${FONT} ${FONT_SIZE}, Rex cell size, block cursor, ⌥=Meta"
+    success "Terminal.app: Gruvbox Dark (default) + Gruvbox Light, ${FONT} ${FONT_SIZE}, Rex cell proportions, block cursor, ⌥=Meta"
     log_message "Terminal.app setup completed"
 }
 

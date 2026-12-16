@@ -89,7 +89,7 @@ Rex updates have reset these app settings, so `make rex` also installs a LaunchA
 
 ## Terminal.app
 
-`make terminal` adds **Gruvbox Dark** (default) and **Gruvbox Light** profiles to macOS Terminal: same palette as Rex/iTerm2, JetBrainsMonoNL Nerd Font Mono 18 in Rex's 10 × 27 pt cells, blinking block cursor, ⌥ as Meta, no bell. Edit the values at the top of `scripts/setup/terminal.sh`; it only writes while Terminal is closed (it rewrites its preferences on quit). `dutils theme` switches its default profile.
+`make terminal` adds **Gruvbox Dark** (default) and **Gruvbox Light** profiles to macOS Terminal: same palette as Rex/iTerm2, JetBrainsMonoNL Nerd Font Mono 16 (slightly smaller than Rex's 18) with Rex's character spacing, blinking block cursor, ⌥ as Meta, no bell. Edit the values at the top of `scripts/setup/terminal.sh`; it only writes while Terminal is closed (it rewrites its preferences on quit). `dutils theme` switches its default profile.
 
 ## Sublime Text
 
