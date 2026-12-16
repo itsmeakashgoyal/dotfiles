@@ -30,6 +30,7 @@ dutils theme apply      # re-render from the saved mode
 | --- | --- |
 | iTerm2 (Dynamic Profile) | immediately |
 | Rex (Gruvbox Dark/Light, when the app is open) | immediately |
+| Terminal.app default profile (when Terminal is closed) | new windows |
 | bat + delta (`$BAT_THEME`), starship palette | new shell (`exec zsh`) |
 | Neovim | restart Neovim |
 | tmux status bar, completion menus, fzf | automatically (they use the terminal's ANSI colours) |
@@ -85,6 +86,10 @@ Long-command status (tab spinner → ✓/✗ + notification) comes from `zsh/.co
 Rex updates have reset these app settings, so `make rex` also installs a LaunchAgent (`com.dotfiles.rex-settings`) that watches Rex's preferences and app version and re-applies them (`scripts/setup/rex.sh --ensure`). It also keeps Gruvbox selected; to use another Rex theme, change it in `apply_app_settings` instead of the app.
 
 `make rex` needs **Settings → General → Remote Control** on (it turns it on itself when Rex is closed). Theme files: `rex/.config/rex/themes/`, imported once.
+
+## Terminal.app
+
+`make terminal` adds **Gruvbox Dark** (default) and **Gruvbox Light** profiles to macOS Terminal: same palette as Rex/iTerm2, JetBrainsMonoNL Nerd Font Mono 18 in Rex's 10 × 27 pt cells, blinking block cursor, ⌥ as Meta, no bell. Edit the values at the top of `scripts/setup/terminal.sh`; it only writes while Terminal is closed (it rewrites its preferences on quit). `dutils theme` switches its default profile.
 
 ## Sublime Text
 

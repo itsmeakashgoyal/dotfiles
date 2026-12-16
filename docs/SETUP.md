@@ -62,6 +62,7 @@ What `install.sh` does, in order:
 | Symlinks | `make run` (Stow all packages) | same |
 | tmux plugins | TPM + every `@plugin` (`make tmux`) | same |
 | Rex (if installed) | Config, terminfo, Gruvbox theme + font (`make rex`) | — |
+| Terminal.app | Gruvbox Dark/Light profiles, Rex's font + cell size (`make terminal`) | — |
 | Verify | quick health check | same |
 
 The install log is written to `/tmp/dotfiles.log`.

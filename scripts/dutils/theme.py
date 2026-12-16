@@ -179,6 +179,23 @@ def apply_rex(mode: str) -> None:
         pass
 
 
+def apply_terminal_app(mode: str) -> None:
+    """macOS Terminal.app: make Gruvbox Dark/Light the default profile (make terminal)."""
+    if not IS_MAC:
+        return
+    r = subprocess.run(["defaults", "read", "com.apple.Terminal", "Window Settings"],
+                       capture_output=True, text=True)
+    if "Gruvbox Dark" not in r.stdout:
+        return
+    if subprocess.run(["pgrep", "-xq", "Terminal"]).returncode == 0:
+        info("Terminal.app is open: quit it and re-run to switch its profile")
+        return
+    name = "Gruvbox Light" if (os_appearance() if mode == "auto" else mode) == "light" else "Gruvbox Dark"
+    for key in ("Default Window Settings", "Startup Window Settings"):
+        subprocess.run(["defaults", "write", "com.apple.Terminal", key, name])
+    info(f"Terminal.app: default profile → {name}")
+
+
 # ── commands ──────────────────────────────────────────────────────────────────
 def describe(mode: str) -> str:
     if mode == "auto":
@@ -198,6 +215,7 @@ def apply(mode: str) -> None:
     write_mode(mode)
     apply_iterm(mode)
     apply_rex(mode)
+    apply_terminal_app(mode)
 
 
 def main() -> None:

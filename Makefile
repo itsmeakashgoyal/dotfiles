@@ -68,7 +68,7 @@ manifest-check: ## Fail if a generated package list drifted from packages.toml
 ##@ App Settings
 
 .PHONY: apps
-apps: sublime iterm rex ## Setup all app settings (Sublime Text + iTerm2 + Rex)
+apps: sublime iterm rex terminal ## Setup all app settings (Sublime Text + iTerm2 + Rex + Terminal.app)
 	@echo "$(GREEN)✓ All app settings applied$(CLR)"
 
 .PHONY: sublime
@@ -80,6 +80,11 @@ sublime: ## Setup Sublime Text settings
 iterm: ## Setup iTerm2 (Gruvbox Dynamic Profile, hotkey window, prefs)
 	@echo "$(YELLOW)Setting up iTerm2...$(CLR)"
 	@bash scripts/setup/iterm.sh
+
+.PHONY: terminal
+terminal: ## Set up macOS Terminal.app (Gruvbox profiles, Rex font + cell size)
+	@echo "$(YELLOW)Setting up Terminal.app...$(CLR)"
+	@bash scripts/setup/terminal.sh
 
 .PHONY: rex
 rex: ## Set up Rex terminal (config, terminfo, Gruvbox theme + font in the app)
