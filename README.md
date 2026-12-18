@@ -56,6 +56,7 @@ exec zsh
 | `dutils update` | Update packages, plugins, Neovim |
 | `dutils health` | Check that everything is linked and installed |
 | `dutils git-setup status` | Which git identity / SSH key this repo uses |
+| `dutils git-setup doctor --github` | Check identity overrides and GitHub signing-key registration |
 | `dutils theme dark\|light\|auto` | Switch the terminal theme |
 | `dutils bench --real` | Measure shell speed (zsh-bench) |
 | `make help` | All install / stow targets |

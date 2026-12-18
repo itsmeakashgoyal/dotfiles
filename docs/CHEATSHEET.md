@@ -206,7 +206,7 @@ The left `⌥` acts as Meta (sends `Esc+`), and the right `⌥` types special ch
 | `dutils health` / `check` / `diagnose` | Quick check / full check with a score / every diagnostic |
 | `dutils packages` / `dutils manifest generate` | Compare installed tools against `packages.toml` / regenerate the package lists |
 | `dutils edit <pkg>` / `dutils new <pkg>` | Open a package's config / create a new Stow package |
-| `dutils git-setup` | Set up git identities and SSH keys (`status`, `add`, `test`) |
+| `dutils git-setup` | Set up git identities and SSH keys (`status`, `add`, `test`, `doctor --github`) |
 | `dutils theme [dark\|light\|auto\|apply]` | Switch the terminal theme (Gruvbox) |
 | `dutils bench` / `dutils bench --real` | Shell startup time / real per-prompt lag (zsh-bench) |
 | `dutils profile` / `dutils zcompile` | Profile zsh startup / precompile zsh config |

@@ -126,14 +126,27 @@ How it works:
 - No name/email is tracked: git refuses to commit (`user.useConfigOnly`) until `dutils git-setup` has run.
 - You create a **personal** profile plus any number of **work** profiles, each with its own email and SSH key.
 - A repo picks its profile by **folder** (e.g. `~/work/`), **GitHub org** or **enterprise host**; otherwise the machine default applies.
+- A non-default **folder-only** profile (`--no-match-remotes`) is selected only by its folders,
+  takes precedence over remote rules, and adds no owner-based global URL rewrites. New personal
+  profiles default to this mode with `~/dotfiles/` and `~/personal/`. Existing
+  profiles keep their routing until explicitly changed.
 - Clone with the normal URL from GitHub — the right key and identity are chosen automatically.
 - Everything generated lives outside the repo in `~/.config/dotfiles/git/` and `~/.ssh/config.d/dotfiles`.
+- Git transport uses each profile's on-disk SSH key with `IdentityAgent=none`.
+  This prevents agent key ordering from silently authenticating as another account
+  when the SSH host configuration also lists its key. macOS Keychain support remains
+  enabled; an encrypted key not available there may require its passphrase.
+- Profiles with SSH keys also route GitHub.com HTTPS Git URLs through SSH, so Git
+  does not accidentally use the GitHub CLI's active account. The stored remote
+  URL and `gh` login are unchanged; `git remote get-url` shows the effective SSH URL.
 
 | Command | What it does |
 | --- | --- |
 | `dutils git-setup` | Wizard (first run), or add/edit/remove profiles |
 | `dutils git-setup status [PATH]` | Profiles + which identity PATH (default: cwd) gets |
-| `dutils git-setup add acme` | Add/update a profile (`--email --org --host --dir --key --sign --default`) |
+| `dutils git-setup doctor [PATH]` | Detect effective email/signing overrides; exits nonzero on issues |
+| `dutils git-setup doctor [PATH] --github` | Also check public signing-key registrations on each named GitHub.com account |
+| `dutils git-setup add acme` | Add/update a profile (`--email --org --host --dir --key --sign --default --github-user --no-match-remotes`) |
 | `dutils git-setup remove acme` | Remove a profile |
 | `dutils git-setup default personal` | Change this machine's default profile |
 | `dutils git-setup test` | `ssh -T` against every profile |
@@ -142,11 +155,48 @@ How it works:
 | `git whoami` | `name <email>` for the current repo |
 
 - Add each public key at <https://github.com/settings/keys> (the wizard copies it to the
-  clipboard). With `--sign`, add it as a *Signing* key too.
+  clipboard). With `--sign`, add it again as a **Signing** key on the same account.
+  Authentication registration alone permits pushes but does not verify signatures.
+- Set `--github-user` separately on each profile. `doctor --github` reads that
+  account's public signing keys using `gh`; it never uploads keys, changes accounts,
+  or assumes the active CLI account is the target. GitHub email ownership is not
+  checked: confirm the configured email is verified on the matching account.
+- `status` and repeated `dutils init` runs warn about repository-local identity
+  conflicts. Local/worktree Git config and environment overrides can still beat
+  profile routing; inspect them with `git config --show-origin --get user.email`.
+  Linked worktrees inherit routing from the owning repository's Git directory.
 - Windows: start the agent once — `Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent`.
 
 **Fresh machine:** bootstrap clones over HTTPS, so no key is needed up front. After `git-setup`
 creates your keys, `dutils init` offers to switch the dotfiles remote from HTTPS to SSH.
+
+### Work by default, personal only in two folders
+
+For existing profiles named `work` and `personal` (substitute your actual work
+profile name and account logins):
+
+```bash
+dutils git-setup default work
+dutils git-setup add personal --no-match-remotes --dir ~/dotfiles --dir ~/personal --github-user YOUR_PERSONAL_LOGIN -y
+dutils git-setup add work --github-user YOUR_WORK_LOGIN -y
+dutils git-setup doctor --github
+```
+
+Outside those personal folders, even a personal repository URL uses the default
+work profile. These are automatic Git-routing rules, not an access-control
+boundary: explicit Git/SSH overrides remain possible. Keep each profile's email
+and public key on its own GitHub account. Do not mix the two accounts to make a
+verification warning disappear.
+
+Changing configuration fixes future commits; it does not change author/committer
+emails already stored in pushed history. Rewriting that history is a separate,
+explicit operation.
+
+Regression checks (temporary repositories and mocked GitHub responses only):
+
+```bash
+python3 -m unittest discover -s scripts/tests -v
+```
 
 ## Machine-local settings
 

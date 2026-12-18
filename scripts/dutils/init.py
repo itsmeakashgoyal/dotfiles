@@ -37,8 +37,9 @@ def step_identity(yes: bool) -> None:
          "email and SSH key automatically (by folder, GitHub org or enterprise "
          "host). Stored in ~/.config/dotfiles/git/, outside the repo.")
     if GIT_PROFILES.exists():
-        info("Profiles already set up — showing them (edit: dutils git-setup).")
+        info("Profiles already set up — showing and checking them (edit: dutils git-setup).")
         _sibling("git_setup.py", "status")
+        _sibling("git_setup.py", "doctor")
         return
     if yes or confirm("Set up git identities now?"):
         _sibling("git_setup.py")

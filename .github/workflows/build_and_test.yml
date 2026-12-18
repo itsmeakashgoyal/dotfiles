@@ -134,6 +134,9 @@ jobs:
           python3 -m py_compile scripts/dutils/dutils
           echo "✅ Python syntax OK"
 
+      - name: Test Git identity routing and signing diagnostics
+        run: python3 -m unittest discover -s scripts/tests -v
+
       - name: Lint PowerShell (PSScriptAnalyzer)
         shell: pwsh
         run: |

@@ -114,10 +114,18 @@ def _split(value: str | list | None) -> list[str]:
 # ══════════════════════════════════════════════════════════════════════════════
 # rendering
 # ══════════════════════════════════════════════════════════════════════════════
+def _ssh_command(key: str) -> str:
+    # Host IdentityFile entries are additive. Keep agent-held keys from being
+    # offered ahead of the explicit, on-disk profile key.
+    return f"ssh -i {key} -o IdentitiesOnly=yes -o IdentityAgent=none"
+
+
 def _match_patterns(p: dict, kind: str) -> list[str]:
     """includeIf conditions that select profile `p`: kind "dir" or "remote"."""
     if kind == "dir":
         return [f"gitdir:{d}" for d in p.get("dirs", [])]
+    if not p.get("match_remotes", True):
+        return []
     conds: list[str] = []
     for org in p.get("orgs", []):
         for o in dict.fromkeys([org, org.lower()]):
@@ -137,13 +145,15 @@ def render_git(data: dict) -> dict[Path, str]:
     files: dict[Path, str] = {}
     default = data.get("default")
     lines = [f"# {HEADER}", "",
-             "# Precedence (later wins): default < folder rules < remote rules, so",
-             "# e.g. a personal repo cloned inside ~/work/ still commits as personal.", ""]
+             "# Precedence (later wins): default < folder rules < remote rules < folder-only rules.",
+             "# Folder-only identity/key selection never follows a remote URL.", ""]
     if default in data["profiles"]:
         lines += [f"# Default identity on this machine: {default}", "[include]",
                   f"\tpath = {default}.gitconfig", ""]
     lines.append("# ── folder rules " + "─" * 50)
     for name, p in data["profiles"].items():
+        if not p.get("match_remotes", True):
+            continue
         for cond in _match_patterns(p, "dir"):
             lines += [f'[includeIf "{cond}"]', f"\tpath = {name}.gitconfig"]
     lines.append("")
@@ -153,12 +163,18 @@ def render_git(data: dict) -> dict[Path, str]:
             lines += [f'[includeIf "{cond}"]', f"\tpath = {name}.gitconfig"]
         # Non-default profiles: send their orgs' SSH URLs through their own key.
         aliases = p.get("aliases", [])
-        if name != default and aliases and p.get("orgs"):
+        if name != default and p.get("match_remotes", True) and aliases and p.get("orgs"):
             for org in p["orgs"]:
                 lines += [f'[url "git@{aliases[0]}:{org}/"]',
                           f"\tinsteadOf = git@github.com:{org}/",
                           f"\tinsteadOf = ssh://git@github.com/{org}/"]
         lines.append("")
+    lines.append("# ── folder-only rules (take precedence over remote rules) " + "─" * 10)
+    for name, p in data["profiles"].items():
+        if not p.get("match_remotes", True):
+            for cond in _match_patterns(p, "dir"):
+                lines += [f'[includeIf "{cond}"]', f"\tpath = {name}.gitconfig"]
+    lines.append("")
     files[GIT_INCLUDE] = "\n".join(lines)
 
     # Lets `git log --show-signature` verify commits signed by any of our keys.
@@ -179,7 +195,10 @@ def render_git(data: dict) -> dict[Path, str]:
             body += [f"\tsigningkey = {key}.pub", "[gpg]", "\tformat = ssh",
                      "[commit]", "\tgpgSign = true", "[tag]", "\tgpgSign = true"]
         if key:
-            body += ["[core]", f"\tsshCommand = ssh -i {key} -o IdentitiesOnly=yes"]
+            body += ["[core]", f"\tsshCommand = {_ssh_command(key)}"]
+            # HTTPS remotes must not silently use gh's active (possibly other)
+            # account. Route GitHub.com Git transport through the same SSH key.
+            body += ['[url "git@github.com:"]', "\tinsteadOf = https://github.com/"]
         files[STATE_DIR / f"{name}.gitconfig"] = "\n".join(body) + "\n"
     return files
 
@@ -304,9 +323,10 @@ def show_public_key(key: str) -> None:
     for cmd in (["pbcopy"], ["clip"], ["wl-copy"], ["xclip", "-selection", "clipboard"]):
         if shutil.which(cmd[0]):
             subprocess.run(cmd, input=text.encode(), check=False)
-            info("Copied to the clipboard — add it at https://github.com/settings/keys "
-                 "(as an Authentication key, and a Signing key if signing is on)")
+            info("Copied the public key to the clipboard.")
             break
+    info("Add this public key to the matching account at https://github.com/settings/keys.")
+    info("Use Authentication for pushes; add the same key separately as Signing if signing is enabled.")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -348,6 +368,13 @@ def edit_profile(data: dict, name: str, args: argparse.Namespace | None = None, 
         fail("An email is required.")
         sys.exit(1)
 
+    match_remotes = getattr(a, "match_remotes", None)
+    p["match_remotes"] = cur.get("match_remotes", not personal) if match_remotes is None else match_remotes
+    p["github_user"] = val("github_user", "GitHub.com login (for read-only signing-key checks, optional)",
+                           cur.get("github_user", ""))
+    if not p["match_remotes"]:
+        info("Folder-only profile: remote URLs will not select this identity.")
+
     org_hint = "Your GitHub username(s)" if personal else "Company GitHub org(s) on github.com"
     orgs = getattr(a, "org", None) or _split(val("orgs_str", f"{org_hint}, comma-separated (optional)",
                                                  ",".join(cur.get("orgs", []))))
@@ -358,9 +385,9 @@ def edit_profile(data: dict, name: str, args: argparse.Namespace | None = None, 
         p["hosts"] = _split(hosts)
     else:
         p["hosts"] = _split(getattr(a, "host", None) or cur.get("hosts", []))
-    default_dir = "~/personal/" if personal else "~/work/"
+    default_dirs = ["~/dotfiles/", "~/personal/"] if personal else ["~/work/"]
     dirs = getattr(a, "dir", None) or _split(val("dirs_str", "Folder(s) whose repos always use this identity",
-                                                 ",".join(cur.get("dirs", [default_dir]))))
+                                                 ",".join(cur.get("dirs", default_dirs))))
     p["dirs"] = [_dir(d) for d in _split(dirs)]
 
     aliases = cur.get("aliases") or [f"github-{name}"]
@@ -370,7 +397,7 @@ def edit_profile(data: dict, name: str, args: argparse.Namespace | None = None, 
     if getattr(a, "sign", None) is not None:
         p["sign"] = a.sign
     elif interactive:
-        p["sign"] = confirm(f"Sign commits with {p['key']} (SSH signing, shows 'Verified' on GitHub)?")
+        p["sign"] = confirm(f"Sign commits with {p['key']} (GitHub also needs Signing-key registration and a matching email)?")
     else:
         p["sign"] = cur.get("sign", False)
 
@@ -440,6 +467,8 @@ def wizard(yes: bool) -> None:
     offer_dotfiles_remote()
     section("Next")
     info("Add each new public key to the matching GitHub account, then: dutils git-setup test")
+    info("Signing needs a separate Signing-key registration on that same account.")
+    info("Check effective identities and registration: dutils git-setup doctor --github")
 
 
 def offer_dotfiles_remote() -> None:
@@ -467,6 +496,106 @@ def _git_get(key: str, cwd: Path, file: Path | None = None) -> str:
     return r.stdout.strip()
 
 
+def identity_issues(data: dict, target: Path) -> list[str]:
+    """Use Git's actual include selection, then detect repository-local overrides."""
+    result = subprocess.run(["git", "config", "--null", "--show-origin", "--get-all", "user.email"],
+                            capture_output=True, text=True, cwd=target)
+    fields = result.stdout.split("\0")
+    selected = None
+    for origin, _ in zip(fields[::2], fields[1::2]):
+        if not origin.startswith("file:"):
+            continue
+        path = Path(origin[5:]).expanduser().resolve()
+        for name in data["profiles"]:
+            if path == (STATE_DIR / f"{name}.gitconfig").resolve():
+                selected = name
+    if selected is None:
+        return ["No generated profile is selected; check the Git include and profile routing."]
+    profile = data["profiles"][selected]
+    issues = []
+    email = _git_get("user.email", target)
+    if email != profile["email"]:
+        origin = subprocess.run(["git", "config", "--show-origin", "--get", "user.email"],
+                                capture_output=True, text=True, cwd=target).stdout.strip()
+        issues.append(f"Email override: profile '{selected}' expects {profile['email']}, "
+                      f"but effective email is {email or '(unset)'} ({origin}).")
+    for variable in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+        value = os.environ.get(variable)
+        if value and value != profile["email"]:
+            issues.append(f"{variable} overrides profile '{selected}' email with {value}.")
+    if profile.get("key"):
+        expected_command = _ssh_command(profile["key"])
+        if _git_get("core.sshCommand", target) != expected_command:
+            issues.append(f"SSH transport override: profile '{selected}' expects {expected_command}.")
+        if os.environ.get("GIT_SSH_COMMAND") and os.environ["GIT_SSH_COMMAND"] != expected_command:
+            issues.append(f"GIT_SSH_COMMAND overrides profile '{selected}' SSH transport.")
+    if profile.get("sign"):
+        key = _git_get("user.signingkey", target)
+        expected = Path(profile.get("key", "") + ".pub").expanduser().resolve()
+        if not expected.is_file():
+            issues.append(f"Profile '{selected}' public signing key is missing: {expected}.")
+        if not key or Path(key).expanduser().resolve() != expected:
+            actual_key = key or "(unset)"
+            issues.append(f"Signing-key override: profile '{selected}' expects {expected}, got {actual_key}.")
+        if _git_get("gpg.format", target) != "ssh":
+            issues.append(f"Profile '{selected}' needs gpg.format=ssh.")
+        if _git_get("commit.gpgsign", target).lower() not in ("true", "yes", "on", "1"):
+            issues.append(f"Profile '{selected}' needs commit.gpgSign=true.")
+    return issues
+
+
+def github_signing_issues(name: str, profile: dict) -> list[str]:
+    """Check one explicitly named account. Never upload keys or change gh's account."""
+    if not profile.get("sign"):
+        return []
+    login = profile.get("github_user", "")
+    if not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", login):
+        return [f"{name}: set --github-user to the matching GitHub.com login before checking registration."]
+    pub = Path(profile.get("key", "") + ".pub").expanduser()
+    if not pub.is_file():
+        return [f"{name}: public key is missing: {pub}"]
+    if shutil.which("gh") is None:
+        return [f"{name}: install GitHub CLI (gh) to check signing-key registration."]
+    try:
+        result = subprocess.run(["gh", "api", "--hostname", "github.com", f"users/{login}/ssh_signing_keys"],
+                                capture_output=True, text=True, timeout=20)
+        if result.returncode:
+            return [f"{name}: could not check GitHub signing keys for {login}: {result.stderr.strip()}"]
+        keys = json.loads(result.stdout)
+        local_key = pub.read_text().split()[:2]
+        if len(local_key) != 2 or not isinstance(keys, list):
+            raise ValueError("invalid key/API response")
+        registered = any(k["key"].split()[:2] == local_key for k in keys)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        return [f"{name}: signing-key registration could not be checked: {exc}"]
+    if not registered:
+        return [f"{name}: {pub} is NOT registered as a Signing key on {login}. "
+                "Authentication-key registration alone does not verify commits."]
+    ok(f"{name}: signing key is registered on {login}")
+    return []
+
+
+def doctor(data: dict | None = None, path: Path | None = None, github: bool = False) -> int:
+    data = data or load()
+    target = (path or Path.cwd()).resolve()
+    section("Git identity/signing checks (read-only)")
+    if not target.is_dir():
+        warn(f"Directory does not exist: {target}")
+        return 1
+    issues = identity_issues(data, target)
+    if not issues:
+        ok(f"{_tilde(target)}: effective email and signing settings match the selected profile")
+    if github:
+        for name, profile in data["profiles"].items():
+            issues.extend(github_signing_issues(name, profile))
+        info("GitHub email ownership is not checked: confirm each profile email in that account's Settings → Emails.")
+    else:
+        info("GitHub registration not checked; run: dutils git-setup doctor --github")
+    for issue in issues:
+        warn(issue)
+    return int(bool(issues))
+
+
 def status(data: dict | None = None, path: Path | None = None) -> None:
     data = data or load()
     section("Git identities")
@@ -476,17 +605,23 @@ def status(data: dict | None = None, path: Path | None = None) -> None:
     for name, p in data["profiles"].items():
         mark = "  ★ default" if name == data.get("default") else ""
         print(f"  {name:<10} {p['name']} <{p['email']}>{mark}")
-        rules = [*(f"dir {d}" for d in p.get("dirs", [])), *(f"org {o}" for o in p.get("orgs", [])),
-                 *(f"host {h}" for h in p.get("hosts", [])), *(f"alias {a}" for a in p.get("aliases", []))]
+        rules = [f"dir {d}" for d in p.get("dirs", [])]
+        if p.get("match_remotes", True):
+            rules += [*(f"org {o}" for o in p.get("orgs", [])), *(f"host {h}" for h in p.get("hosts", [])),
+                      *(f"alias {a}" for a in p.get("aliases", []))]
         print(f"  {'':<10} key {p.get('key', '—')}{'  (signing)' if p.get('sign') else ''}")
         if rules:
             print(f"  {'':<10} when: {', '.join(rules)}")
+        if not p.get("match_remotes", True):
+            print(f"  {'':<10} folder-only (remote rules disabled)")
     target = (path or Path.cwd()).resolve()
     inside = subprocess.run(["git", "-C", str(target), "rev-parse", "--is-inside-work-tree"],
                             capture_output=True, text=True).stdout.strip() == "true"
     if inside:
         email = _git_get("user.email", target) or "(none!)"
         print(f"\n  {_tilde(target)} commits as: {email}")
+        for issue in identity_issues(data, target):
+            warn(issue)
 
 
 def test(data: dict) -> None:
@@ -553,10 +688,16 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd")
     p_status = sub.add_parser("status", help="Show profiles and which identity a repo gets.")
     p_status.add_argument("path", nargs="?", type=Path)
+    p_doctor = sub.add_parser("doctor", help="Read-only checks for profile overrides and signing registration.")
+    p_doctor.add_argument("path", nargs="?", type=Path)
+    p_doctor.add_argument("--github", action="store_true", help="Check public signing keys on each profile's GitHub.com account")
     p_add = sub.add_parser("add", help="Add or update a profile.")
     p_add.add_argument("profile", help="personal, or a short company name (e.g. acme)")
     p_add.add_argument("--name", help="Git author name")
     p_add.add_argument("--email")
+    p_add.add_argument("--github-user", help="Matching GitHub.com login for signing-key checks")
+    p_add.add_argument("--match-remotes", action=argparse.BooleanOptionalAction, default=None,
+                       help="Select by remote URL too (new personal profiles default to folders only)")
     p_add.add_argument("--org", action="append", help="GitHub org/user on github.com (repeatable)")
     p_add.add_argument("--host", action="append", help="GitHub Enterprise host (repeatable)")
     p_add.add_argument("--dir", action="append", help="Folder whose repos use this profile (repeatable)")
@@ -579,6 +720,8 @@ def main() -> None:
     if args.cmd is None:        wizard(args.yes)
     elif args.cmd == "status":
         status(path=args.path)
+    elif args.cmd == "doctor":
+        sys.exit(doctor(path=args.path, github=args.github))
     elif args.cmd == "add":
         if not NAME_RE.match(args.profile):
             fail("Profile names: lowercase letters, digits, - or _.")
